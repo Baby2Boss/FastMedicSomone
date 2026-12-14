@@ -1,13 +1,13 @@
 /*
   Warnings:
 
-  - You are about to drop the column `category` on the `product` table. All the data in the column will be lost.
+  - You are about to drop the column `category` on the `Product` table. All the data in the column will be lost.
   - A unique constraint covering the columns `[sku]` on the table `Product` will be added. If there are existing duplicate values, this will fail.
   - Added the required column `categoryId` to the `Product` table without a default value. This is not possible if the table is not empty.
 
 */
 -- AlterTable
-ALTER TABLE `product` DROP COLUMN `category`,
+ALTER TABLE `Product` DROP COLUMN `category`,
     ADD COLUMN `activeIngredient` VARCHAR(191) NULL,
     ADD COLUMN `categoryId` INTEGER NOT NULL,
     ADD COLUMN `dosage` VARCHAR(191) NULL,
@@ -17,7 +17,7 @@ ALTER TABLE `product` DROP COLUMN `category`,
     ADD COLUMN `sku` VARCHAR(191) NULL;
 
 -- AlterTable
-ALTER TABLE `user` MODIFY `role` ENUM('CUSTOMER', 'ADMIN', 'PHARMACIST', 'COURIER') NOT NULL DEFAULT 'CUSTOMER';
+ALTER TABLE `User` MODIFY `role` ENUM('CUSTOMER', 'ADMIN', 'PHARMACIST', 'COURIER') NOT NULL DEFAULT 'CUSTOMER';
 
 -- CreateTable
 CREATE TABLE `Address` (
