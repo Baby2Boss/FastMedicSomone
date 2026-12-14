@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Build outputs
+dist/
+dist-ssr/
+build/
+coverage/
+
+# Logs
+*.log
+logs/
+
+# Private uploads and user files
+server/uploads/
+
+# Temporary password reset scripts
+server/reset-admin*
+
+# Private keys and certificates
+*.pem
+*.key
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# AI coding assistant configuration
+server/.agents/
+server/.claude/
+server/.windsurf/

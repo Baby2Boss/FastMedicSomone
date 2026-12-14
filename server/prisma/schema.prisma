@@ -1,0 +1,468 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// =====================================================
+// 1. ENUMS
+// =====================================================
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+  PHARMACIST
+  COURIER
+}
+
+enum Language {
+  FR
+  EN
+}
+
+enum OrderStatus {
+  PENDING
+  AWAITING_PRESCRIPTION
+  CONFIRMED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH_ON_DELIVERY
+  WAVE
+  ORANGE_MONEY
+  CARD
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum DeliveryStatus {
+  PENDING
+  ASSIGNED
+  PICKED_UP
+  IN_TRANSIT
+  DELIVERED
+  FAILED
+}
+
+enum PrescriptionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CartStatus {
+  ACTIVE
+  CONVERTED
+  ABANDONED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// =====================================================
+// 2. USER MODEL
+// =====================================================
+
+model User {
+  id           Int      @id @default(autoincrement())
+  firstName    String
+  lastName     String
+  email        String   @unique
+  phone        String?  @unique
+  passwordHash String
+  role         UserRole @default(CUSTOMER)
+  language     Language @default(FR)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  addresses             Address[]
+  carts                 Cart[]
+  orders                Order[]
+  passwordResetTokens   PasswordResetToken[]
+  uploadedPrescriptions Prescription[]       @relation("PrescriptionOwner")
+  reviewedPrescriptions Prescription[]       @relation("PrescriptionReviewer")
+  assignedDeliveries    Delivery[]           @relation("CourierDeliveries")
+  notifications         Notification[]
+  reviews               Review[]
+}
+
+// =====================================================
+// 3. ADDRESS MODEL
+// =====================================================
+
+model Address {
+  id                   Int     @id @default(autoincrement())
+  userId               Int
+  label                String?
+  recipientName        String
+  phone                String
+  streetAddress        String  @db.Text
+  city                 String  @default("Somone")
+  region               String?
+  deliveryInstructions String? @db.Text
+  latitude             Float?
+  longitude            Float?
+  isDefault            Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders Order[]
+
+  @@index([userId])
+}
+
+// =====================================================
+// 4. PASSWORD RESET TOKEN MODEL
+// =====================================================
+
+model PasswordResetToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// =====================================================
+// 5. CATEGORY MODEL
+// =====================================================
+
+model Category {
+  id          Int     @id @default(autoincrement())
+  name        String  @unique
+  description String? @db.Text
+  imageUrl    String?
+  isActive    Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products Product[]
+}
+
+// =====================================================
+// 6. PRODUCT MODEL
+// =====================================================
+
+model Product {
+  id         Int @id @default(autoincrement())
+  categoryId Int
+
+  name             String
+  description      String  @db.Text
+  sku              String? @unique
+  manufacturer     String?
+  activeIngredient String?
+  dosage           String?
+  form             String?
+
+  price                Decimal @db.Decimal(10, 2)
+  stock                Int     @default(0)
+  imageUrl             String?
+  requiresPrescription Boolean @default(false)
+  isAvailable          Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  category   Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  batches    ProductBatch[]
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+  reviews    Review[]
+
+  @@index([categoryId])
+  @@index([name])
+  @@index([isAvailable])
+}
+
+// =====================================================
+// 7. PRODUCT BATCH MODEL
+// =====================================================
+
+model ProductBatch {
+  id          Int      @id @default(autoincrement())
+  productId   Int
+  batchNumber String
+  quantity    Int      @default(0)
+  expiryDate  DateTime @db.Date
+  unitCost    Decimal? @db.Decimal(10, 2)
+
+  receivedAt DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, batchNumber])
+  @@index([expiryDate])
+}
+
+// =====================================================
+// 8. CART MODEL
+// =====================================================
+
+model Cart {
+  id     Int        @id @default(autoincrement())
+  userId Int
+  status CartStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@index([userId, status])
+}
+
+// =====================================================
+// 9. CART ITEM MODEL
+// =====================================================
+
+model CartItem {
+  id        Int @id @default(autoincrement())
+  cartId    Int
+  productId Int
+  quantity  Int @default(1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([cartId, productId])
+  @@index([productId])
+}
+
+// =====================================================
+// 10. ORDER MODEL
+// =====================================================
+
+model Order {
+  id        Int  @id @default(autoincrement())
+  userId    Int
+  addressId Int?
+
+  totalAmount    Decimal @db.Decimal(10, 2)
+  deliveryFee    Decimal @default(0) @db.Decimal(10, 2)
+  discountAmount Decimal @default(0) @db.Decimal(10, 2)
+  currency       String  @default("XOF") @db.VarChar(3)
+
+  status OrderStatus @default(PENDING)
+
+  // Delivery address snapshot
+  recipientName        String
+  deliveryPhone        String
+  deliveryAddress      String  @db.Text
+  deliveryCity         String  @default("Somone")
+  deliveryLatitude     Float?
+  deliveryLongitude    Float?
+  deliveryInstructions String? @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  address Address? @relation(fields: [addressId], references: [id], onDelete: SetNull)
+
+  items         OrderItem[]
+  payments      Payment[]
+  delivery      Delivery?
+  prescriptions Prescription[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// =====================================================
+// 11. ORDER ITEM MODEL
+// =====================================================
+
+model OrderItem {
+  id        Int  @id @default(autoincrement())
+  orderId   Int
+  productId Int?
+
+  productName String
+  quantity    Int
+  unitPrice   Decimal @db.Decimal(10, 2)
+  lineTotal   Decimal @db.Decimal(10, 2)
+
+  createdAt DateTime @default(now())
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+// =====================================================
+// 12. PRESCRIPTION MODEL
+// =====================================================
+
+model Prescription {
+  id      Int  @id @default(autoincrement())
+  userId  Int
+  orderId Int?
+
+  fileUrl         String
+  notes           String?            @db.Text
+  status          PrescriptionStatus @default(PENDING)
+  reviewedById    Int?
+  reviewedAt      DateTime?
+  rejectionReason String?            @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  uploadedBy User   @relation("PrescriptionOwner", fields: [userId], references: [id], onDelete: Restrict)
+  reviewedBy User?  @relation("PrescriptionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  order      Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([orderId])
+  @@index([status])
+}
+
+// =====================================================
+// 13. PAYMENT MODEL
+// =====================================================
+
+model Payment {
+  id      Int @id @default(autoincrement())
+  orderId Int
+
+  method               PaymentMethod
+  status               PaymentStatus @default(PENDING)
+  amount               Decimal       @db.Decimal(10, 2)
+  transactionReference String?       @unique
+  providerReference    String?
+  paidAt               DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([status])
+}
+
+// =====================================================
+// 14. DELIVERY MODEL
+// =====================================================
+
+model Delivery {
+  id        Int  @id @default(autoincrement())
+  orderId   Int  @unique
+  courierId Int?
+
+  trackingNumber String?        @unique
+  status         DeliveryStatus @default(PENDING)
+
+  assignedAt  DateTime?
+  pickedUpAt  DateTime?
+  deliveredAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  order   Order            @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  courier User?            @relation("CourierDeliveries", fields: [courierId], references: [id], onDelete: SetNull)
+  updates DeliveryUpdate[]
+
+  @@index([courierId])
+  @@index([status])
+}
+
+// =====================================================
+// 15. DELIVERY UPDATE MODEL
+// =====================================================
+
+model DeliveryUpdate {
+  id         Int @id @default(autoincrement())
+  deliveryId Int
+
+  status      DeliveryStatus
+  description String?        @db.Text
+  location    String?
+  latitude    Float?
+  longitude   Float?
+
+  createdAt DateTime @default(now())
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryId])
+  @@index([createdAt])
+}
+
+// =====================================================
+// 16. NOTIFICATION MODEL
+// =====================================================
+
+model Notification {
+  id      Int     @id @default(autoincrement())
+  userId  Int
+  title   String
+  message String  @db.Text
+  type    String
+  isRead  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+// =====================================================
+// 17. REVIEW MODEL
+// =====================================================
+
+model Review {
+  id        Int          @id @default(autoincrement())
+  userId    Int
+  productId Int
+  rating    Int
+  comment   String?      @db.Text
+  status    ReviewStatus @default(PENDING)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([productId, status])
+  @@index([userId])
+}
