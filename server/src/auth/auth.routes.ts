@@ -7,6 +7,17 @@ import { generateToken } from "../utils/jwt.js";
 const router = express.Router();
 
 // ==========================================
+// COOKIE CONFIGURATION
+// ==========================================
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: "none" as const,
+  maxAge: 24 * 60 * 60 * 1000
+};
+
+// ==========================================
 // POST /api/auth/register
 // ==========================================
 
@@ -76,7 +87,6 @@ router.post("/register", async (req, res) => {
   }
 });
 
-
 // ==========================================
 // POST /api/auth/login
 // ==========================================
@@ -107,7 +117,7 @@ router.post("/login", async (req, res) => {
       return;
     }
 
-    // 3. Compare entered password with stored hash
+    // 3. Compare password
     const isPasswordCorrect = await bcrypt.compare(
       password,
       user.passwordHash
@@ -124,15 +134,10 @@ router.post("/login", async (req, res) => {
     // 4. Generate JWT
     const token = generateToken(user.id);
 
-    // 5. Store JWT in an HttpOnly cookie
-    res.cookie("token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 24 * 60 * 60 * 1000
-    });
+    // 5. Store JWT in secure cross-site cookie
+    res.cookie("token", token, cookieOptions);
 
-    // 6. Return authenticated user information
+    // 6. Return authenticated user
     res.status(200).json({
       success: true,
       message: "Login successful!",
@@ -156,24 +161,16 @@ router.post("/login", async (req, res) => {
   }
 });
 
-
-// ==========================================
-// EXPORT ROUTER
-// ==========================================
-
-export default router;
-
 // ==========================================
 // POST /api/auth/logout
 // ==========================================
 
-router.post("/logout", (req, res) => {
-
-  // Clear authentication cookie
+router.post("/logout", (_req, res) => {
+  // Clear cookie using matching security options
   res.clearCookie("token", {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax"
+    secure: true,
+    sameSite: "none"
   });
 
   res.status(200).json({
@@ -181,3 +178,5 @@ router.post("/logout", (req, res) => {
     message: "Logout successful!"
   });
 });
+
+export default router;
